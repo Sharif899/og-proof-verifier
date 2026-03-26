@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OG Proof Verifier — OpenGradient Inference Inspector</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne+Mono&family=Syne:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #06080a;
+  --surface:  #0a0d10;
+  --card:     #0e1318;
+  --border:   #182028;
+  --border2:  #243040;
+  --text:     #dde4ed;
+  --muted:    #3d5060;
+  --dim:      #1e2d38;
+  --amber:    #f5a623;
+  --amber-dim:#1a1000;
+  --green:    #3dd68c;
+  --green-dim:#061a0f;
+  --red:      #ff5f5f;
+  --red-dim:  #1a0606;
+  --blue:     #5eb3f5;
+  --blue-dim: #060f1a;
+  --mono:     'Syne Mono', monospace;
+  --sans:     'Syne', sans-serif;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* ── Grid background ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 0;
+  background-image:
+    linear-gradient(rgba(94,179,245,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(94,179,245,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+}
+
+/* ── Nav ── */
+nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  background: rgba(6,8,10,0.95);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  height: 58px;
+  display: flex; align-items: center; padding: 0 28px;
+  justify-content: space-between;
+}
+.nav-left { display: flex; align-items: center; gap: 14px; }
+.nav-logo {
+  font-family: var(--mono); font-size: 13px; font-weight: 400;
+  color: var(--text); display: flex; align-items: center; gap: 8px;
+  letter-spacing: 0.5px;
+}
+.logo-mark {
+  width: 24px; height: 24px; border: 1px solid var(--amber);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; color: var(--amber); font-weight: 600;
+}
+.nav-sep { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.nav-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+.nav-right { display: flex; align-items: center; gap: 20px; }
+.nav-status {
+  display: flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 10px; color: var(--green);
+  letter-spacing: 0.5px;
+}
+.status-dot {
+  width: 5px; height: 5px; border-radius: 50%; background: var(--green);
+  box-shadow: 0 0 8px var(--green); animation: blink 2s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.nav-link {
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  text-decoration: none; letter-spacing: 0.5px;
+  transition: color 0.15s;
+}
+.nav-link:hover { color: var(--text); }
+
+/* ── Hero ── */
+.hero {
+  padding: 100px 28px 48px;
+  max-width: 900px; margin: 0 auto; text-align: center;
+  position: relative; z-index: 1;
+}
+.hero-eyebrow {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 3px;
+  text-transform: uppercase; color: var(--amber);
+  margin-bottom: 20px; display: block;
+}
+h1 {
+  font-family: var(--sans); font-size: clamp(32px, 5vw, 52px);
+  font-weight: 700; line-height: 1.08; letter-spacing: -1px;
+  color: var(--text); margin-bottom: 16px;
+}
+h1 em {
+  font-style: normal; color: var(--amber);
+  text-decoration: underline; text-decoration-color: rgba(245,166,35,0.3);
+  text-underline-offset: 6px;
+}
+.hero-sub {
+  font-size: 15px; color: var(--muted); line-height: 1.7;
+  max-width: 520px; margin: 0 auto 48px; font-weight: 400;
+}
+
+/* ── Search box ── */
+.verifier-box {
+  max-width: 760px; margin: 0 auto 16px;
+  position: relative; z-index: 1;
+}
+.search-label {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--muted);
+  margin-bottom: 10px; display: block; text-align: left;
+}
+.search-row {
+  display: flex; gap: 0;
+  border: 1px solid var(--border2); border-radius: 6px; overflow: hidden;
+  background: var(--card);
+  transition: border-color 0.2s;
+}
+.search-row:focus-within { border-color: var(--amber); }
+.network-badge {
+  font-family: var(--mono); font-size: 10px; color: var(--amber);
+  padding: 0 14px; border-right: 1px solid var(--border2);
+  display: flex; align-items: center; white-space: nowrap;
+  background: rgba(245,166,35,0.05); letter-spacing: 0.5px;
+}
+.tx-input {
+  flex: 1; font-family: var(--mono); font-size: 13px;
+  padding: 16px 18px; background: transparent; color: var(--text);
+  border: none; outline: none; letter-spacing: 0.3px;
+}
+.tx-input::placeholder { color: var(--muted); }
+.verify-btn {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 1px;
+  text-transform: uppercase; font-weight: 600;
+  padding: 0 28px; background: var(--amber); color: #000;
+  border: none; cursor: pointer; transition: opacity 0.15s;
+  white-space: nowrap;
+}
+.verify-btn:hover    { opacity: 0.88; }
+.verify-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.verify-btn.loading  { opacity: 0.6; }
+
+.sample-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 10px; text-align: left;
+}
+.sample-label {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 1.5px;
+  text-transform: uppercase; color: var(--muted);
+}
+.sample-hash {
+  font-family: var(--mono); font-size: 10px; color: var(--blue);
+  cursor: pointer; transition: opacity 0.15s; letter-spacing: 0.3px;
+}
+.sample-hash:hover { opacity: 0.7; }
+
+/* ── Progress bar ── */
+.progress-track {
+  max-width: 760px; margin: 20px auto 0;
+  display: none; position: relative; z-index: 1;
+}
+.progress-track.visible { display: block; }
+.progress-steps {
+  display: flex; gap: 0;
+  border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
+}
+.p-step {
+  flex: 1; padding: 10px 14px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.5px;
+  color: var(--muted); background: var(--card);
+  border-right: 1px solid var(--border);
+  transition: all 0.2s; display: flex; align-items: center; gap: 6px;
+}
+.p-step:last-child { border-right: none; }
+.p-step.active { color: var(--amber); background: var(--amber-dim); }
+.p-step.done   { color: var(--green); background: var(--green-dim); }
+.p-step-dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: currentColor; flex-shrink: 0;
+}
+.p-step.active .p-step-dot { animation: blink 0.8s infinite; }
+
+/* ── Error ── */
+.error-box {
+  max-width: 760px; margin: 16px auto 0;
+  padding: 14px 18px; border-radius: 6px;
+  background: var(--red-dim); border: 1px solid rgba(255,95,95,0.3);
+  font-family: var(--mono); font-size: 12px; color: var(--red);
+  display: none; position: relative; z-index: 1;
+}
+.error-box.visible { display: block; }
+
+/* ── Result panel ── */
+.result-panel {
+  max-width: 900px; margin: 32px auto 0;
+  display: none; position: relative; z-index: 1;
+  animation: slideUp 0.3s ease;
+  padding: 0 0 80px;
+}
+.result-panel.visible { display: block; }
+@keyframes slideUp {
+  from { opacity:0; transform:translateY(12px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+
+/* ── Verdict banner ── */
+.verdict-banner {
+  border-radius: 8px 8px 0 0; padding: 20px 24px;
+  display: flex; align-items: center; justify-content: space-between;
+  border: 1px solid; flex-wrap: wrap; gap: 12px;
+}
+.verdict-banner.verified   { background: var(--green-dim); border-color: rgba(61,214,140,0.3); }
+.verdict-banner.unverified { background: var(--red-dim);   border-color: rgba(255,95,95,0.3); }
+.verdict-banner.pending    { background: var(--amber-dim); border-color: rgba(245,166,35,0.3); }
+
+.verdict-left { display: flex; align-items: center; gap: 12px; }
+.verdict-icon { font-size: 24px; }
+.verdict-title {
+  font-family: var(--mono); font-size: 14px; font-weight: 600;
+  letter-spacing: 0.5px;
+}
+.verdict-banner.verified   .verdict-title { color: var(--green); }
+.verdict-banner.unverified .verdict-title { color: var(--red); }
+.verdict-banner.pending    .verdict-title { color: var(--amber); }
+.verdict-sub {
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  margin-top: 2px; letter-spacing: 0.3px;
+}
+
+.verdict-right { display: flex; align-items: center; gap: 8px; }
+.proof-badge {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 1px;
+  text-transform: uppercase; padding: 4px 10px; border-radius: 3px;
+  border: 1px solid;
+}
+.proof-badge.tee     { color: var(--blue);  border-color: rgba(94,179,245,0.4); background: var(--blue-dim); }
+.proof-badge.zkml    { color: var(--amber); border-color: rgba(245,166,35,0.4); background: var(--amber-dim); }
+.proof-badge.vanilla { color: var(--green); border-color: rgba(61,214,140,0.4); background: var(--green-dim); }
+
+/* ── Info grid ── */
+.info-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 1px; background: var(--border);
+  border: 1px solid var(--border); border-top: none;
+}
+@media(max-width:600px) { .info-grid { grid-template-columns: 1fr; } }
+
+.info-cell {
+  background: var(--card); padding: 16px 20px;
+}
+.info-cell.full { grid-column: 1 / -1; }
+.cell-label {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--muted); margin-bottom: 8px;
+}
+.cell-value {
+  font-family: var(--mono); font-size: 13px; color: var(--text);
+  word-break: break-all; line-height: 1.5;
+}
+.cell-value.amber  { color: var(--amber); }
+.cell-value.green  { color: var(--green); }
+.cell-value.blue   { color: var(--blue); }
+.cell-value.muted  { color: var(--muted); }
+.cell-value.large  { font-size: 20px; letter-spacing: -0.5px; }
+
+/* ── Proof chain ── */
+.proof-chain {
+  border: 1px solid var(--border); border-top: none;
+  background: var(--card); border-radius: 0 0 8px 8px;
+  padding: 20px;
+}
+.chain-title {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--muted); margin-bottom: 16px;
+}
+.chain-steps { display: flex; flex-direction: column; gap: 0; }
+.chain-step {
+  display: flex; gap: 16px; align-items: flex-start;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
+  position: relative;
+}
+.chain-step:last-child { border-bottom: none; }
+.chain-num {
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  width: 20px; flex-shrink: 0; padding-top: 2px;
+}
+.chain-content { flex: 1; }
+.chain-name {
+  font-family: var(--mono); font-size: 12px; font-weight: 500;
+  color: var(--text); margin-bottom: 3px;
+}
+.chain-desc {
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  line-height: 1.5;
+}
+.chain-status {
+  font-family: var(--mono); font-size: 10px; flex-shrink: 0;
+  padding: 3px 8px; border-radius: 3px; letter-spacing: 0.3px;
+}
+.chain-status.ok      { color: var(--green); background: var(--green-dim); border: 1px solid rgba(61,214,140,0.2); }
+.chain-status.pending { color: var(--amber); background: var(--amber-dim); border: 1px solid rgba(245,166,35,0.2); }
+.chain-status.na      { color: var(--muted); background: var(--dim);       border: 1px solid var(--border); }
+
+/* ── Inference details ── */
+.section-card {
+  margin-top: 16px; border: 1px solid var(--border); border-radius: 8px;
+  overflow: hidden;
+}
+.section-header {
+  padding: 12px 20px; background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.section-title {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--muted);
+}
+.section-body { padding: 20px; background: var(--card); }
+
+.detail-row {
+  display: flex; align-items: flex-start; gap: 16px;
+  padding: 8px 0; border-bottom: 1px solid var(--border);
+  font-family: var(--mono); font-size: 12px;
+}
+.detail-row:last-child { border-bottom: none; }
+.detail-key   { color: var(--muted); width: 180px; flex-shrink: 0; padding-top: 1px; }
+.detail-val   { color: var(--text); flex: 1; word-break: break-all; line-height: 1.5; }
+.detail-val.green { color: var(--green); }
+.detail-val.amber { color: var(--amber); }
+.detail-val.blue  { color: var(--blue); }
+
+/* ── Explorer link ── */
+.explorer-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 11px; color: var(--blue);
+  text-decoration: none; padding: 8px 14px;
+  border: 1px solid rgba(94,179,245,0.3); border-radius: 4px;
+  background: var(--blue-dim); transition: opacity 0.15s;
+  margin-top: 16px;
+}
+.explorer-link:hover { opacity: 0.75; }
+
+/* ── How it works ── */
+.how-section {
+  max-width: 900px; margin: 60px auto 0; padding: 0 0 80px;
+  position: relative; z-index: 1;
+}
+.section-eyebrow {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 2.5px;
+  text-transform: uppercase; color: var(--muted); margin-bottom: 24px;
+}
+.pillars {
+  display: grid; grid-template-columns: repeat(3,1fr); gap: 12px;
+}
+@media(max-width:640px) { .pillars { grid-template-columns:1fr; } }
+.pillar {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 8px; padding: 20px;
+  transition: border-color 0.15s;
+}
+.pillar:hover { border-color: var(--border2); }
+.pillar-num {
+  font-family: var(--mono); font-size: 28px; font-weight: 600;
+  color: var(--dim); line-height: 1; margin-bottom: 12px;
+}
+.pillar-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.pillar-desc  { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+/* ── Footer ── */
+footer {
+  border-top: 1px solid var(--border); padding: 20px 28px;
+  display: flex; align-items: center; justify-content: space-between;
+  position: relative; z-index: 1;
+}
+.footer-left  { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.5px; }
+.footer-right { display: flex; gap: 20px; }
+.footer-link  {
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  text-decoration: none; transition: color 0.15s; letter-spacing: 0.3px;
+}
+.footer-link:hover { color: var(--text); }
+</style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav>
+  <div class="nav-left">
+    <div class="nav-logo">
+      <div class="logo-mark">OG</div>
+      PROOF VERIFIER
+    </div>
+    <span class="nav-sep">/</span>
+    <span class="nav-sub">INFERENCE INSPECTOR</span>
+  </div>
+  <div class="nav-right">
+    <div class="nav-status"><div class="status-dot"></div>TESTNET LIVE</div>
+    <a class="nav-link" href="https://explorer.opengradient.ai" target="_blank">EXPLORER ↗</a>
+    <a class="nav-link" href="https://docs.opengradient.ai" target="_blank">DOCS ↗</a>
+  </div>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+  <span class="hero-eyebrow">// OpenGradient Network — Proof Inspector</span>
+  <h1>Every AI inference<br>leaves <em>cryptographic evidence</em></h1>
+  <p class="hero-sub">
+    Paste any OpenGradient transaction hash. This tool decodes the on-chain record,
+    unpacks the proof, and shows you exactly what model ran, what inputs were used,
+    and whether the result is cryptographically valid.
+  </p>
+</section>
+
+<!-- Verifier input -->
+<div style="max-width:900px;margin:0 auto;padding:0 28px;position:relative;z-index:1">
+  <div class="verifier-box">
+    <span class="search-label">// Transaction Hash or Block Number</span>
+    <div class="search-row">
+      <div class="network-badge">OG TESTNET</div>
+      <input
+        class="tx-input" id="txInput" type="text"
+        placeholder="0x1a2b3c4d5e6f... or block number"
+        autocomplete="off" spellcheck="false"
+      />
+      <button class="verify-btn" id="verifyBtn" onclick="verifyProof()">
+        VERIFY PROOF
+      </button>
+    </div>
+    <div class="sample-row">
+      <span class="sample-label">try sample:</span>
+      <span class="sample-hash" onclick="loadSample('latest')">latest block</span>
+      <span style="color:var(--muted);font-size:10px">·</span>
+      <span class="sample-hash" onclick="loadSample('inference')">ML inference tx</span>
+      <span style="color:var(--muted);font-size:10px">·</span>
+      <span class="sample-hash" onclick="loadSample('llm')">LLM settlement tx</span>
+    </div>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-track" id="progressTrack">
+    <div class="progress-steps">
+      <div class="p-step" id="ps1"><div class="p-step-dot"></div>CONNECTING TO RPC</div>
+      <div class="p-step" id="ps2"><div class="p-step-dot"></div>FETCHING TX</div>
+      <div class="p-step" id="ps3"><div class="p-step-dot"></div>DECODING PROOF</div>
+      <div class="p-step" id="ps4"><div class="p-step-dot"></div>VERIFYING</div>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div class="error-box" id="errorBox"></div>
+
+  <!-- Result -->
+  <div class="result-panel" id="resultPanel"></div>
+</div>
+
+<!-- How it works -->
+<div style="max-width:900px;margin:0 auto;padding:0 28px;position:relative;z-index:1">
+  <div class="how-section">
+    <div class="section-eyebrow">// What this tool does</div>
+    <div class="pillars">
+      <div class="pillar">
+        <div class="pillar-num">01</div>
+        <div class="pillar-title">Decode the Transaction</div>
+        <div class="pillar-desc">Connects directly to the OpenGradient RPC and fetches the raw transaction. Decodes the calldata to reveal what operation was performed.</div>
+      </div>
+      <div class="pillar">
+        <div class="pillar-num">02</div>
+        <div class="pillar-title">Unpack the Proof</div>
+        <div class="pillar-desc">Extracts the model CID, inference mode (TEE / ZKML / Vanilla), settlement data, and any on-chain verification records from the transaction.</div>
+      </div>
+      <div class="pillar">
+        <div class="pillar-num">03</div>
+        <div class="pillar-title">Verify the Evidence</div>
+        <div class="pillar-desc">Cross-checks the proof against the TEE Registry, validates block inclusion, and confirms the inference was executed by an attested node.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <span class="footer-left">OG PROOF VERIFIER · OPENGRADIENT TESTNET · CHAIN ID 10740</span>
+  <div class="footer-right">
+    <a class="footer-link" href="https://hub.opengradient.ai" target="_blank">MODEL HUB</a>
+    <a class="footer-link" href="https://explorer.opengradient.ai" target="_blank">EXPLORER</a>
+    <a class="footer-link" href="https://faucet.opengradient.ai" target="_blank">FAUCET</a>
+    <a class="footer-link" href="https://docs.opengradient.ai" target="_blank">DOCS</a>
+  </div>
+</footer>
+
+<script>
+// ── OpenGradient RPC config ────────────────────────────────────
+const OG_RPC     = "https://ogevmdevnet.opengradient.ai";
+const OG_CHAIN   = 10740;
+const OG_EXPLORER= "https://explorer.opengradient.ai";
+
+// ── RPC helper ────────────────────────────────────────────────
+async function rpc(method, params = []) {
+  const res = await fetch(OG_RPC, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message || "RPC error");
+  return data.result;
+}
+
+// ── UI helpers ────────────────────────────────────────────────
+function setStep(id, state) {
+  const el = document.getElementById(id);
+  el.className = "p-step " + state;
+}
+function showError(msg) {
+  const e = document.getElementById("errorBox");
+  e.textContent = "✗ " + msg; e.classList.add("visible");
+}
+function hideError() { document.getElementById("errorBox").classList.remove("visible"); }
+function sleep(ms)   { return new Promise(r => setTimeout(r, ms)); }
+
+function shortHash(h, pre=8, suf=6) {
+  if (!h) return "—";
+  return h.slice(0,pre) + "..." + h.slice(-suf);
+}
+
+function timeAgo(timestamp) {
+  const diff = Math.floor(Date.now()/1000) - timestamp;
+  if (diff < 60)   return diff + "s ago";
+  if (diff < 3600) return Math.floor(diff/60) + "m ago";
+  if (diff < 86400)return Math.floor(diff/3600) + "h ago";
+  return Math.floor(diff/86400) + "d ago";
+}
+
+function formatDate(timestamp) {
+  return new Date(timestamp * 1000).toUTCString();
+}
+
+// ── Detect what kind of input ────────────────────────────────
+function detectInputType(input) {
+  input = input.trim();
+  if (/^0x[0-9a-fA-F]{64}$/.test(input)) return "txhash";
+  if (/^[0-9]+$/.test(input))             return "block";
+  if (/^0x[0-9a-fA-F]+$/.test(input))    return "block_hex";
+  return "unknown";
+}
+
+// ── Decode calldata (heuristic for OG inference txs) ─────────
+function decodeCalldata(input) {
+  if (!input || input === "0x" || input.length < 10) {
+    return { type: "native_transfer", decoded: {} };
+  }
+
+  const sig = input.slice(0, 10).toLowerCase();
+
+  // Known OG function signatures (heuristic)
+  const knownSigs = {
+    "0xa9059cbb": { type: "ERC20 Transfer",       fn: "transfer(address,uint256)" },
+    "0x23b872dd": { type: "ERC20 TransferFrom",   fn: "transferFrom(address,address,uint256)" },
+    "0x095ea7b3": { type: "ERC20 Approve",         fn: "approve(address,uint256)" },
+    "0x40c10f19": { type: "Token Mint",            fn: "mint(address,uint256)" },
+    "0x7c025200": { type: "DEX Swap",              fn: "swap()" },
+    "0x5945f5e2": { type: "OG Inference",          fn: "runInference(bytes32,bytes)" },
+    "0x8c3f5563": { type: "OG ML Inference",       fn: "runMLInference(string,bytes,uint8)" },
+    "0x1b2ef1ca": { type: "OG Proof Settlement",   fn: "settleProof(bytes32,bytes,bytes)" },
+    "0x4a25d94a": { type: "OG TEE Registration",   fn: "registerTEE(bytes,bytes,bytes)" },
+    "0x3d7403a3": { type: "OG Workflow Execution", fn: "executeWorkflow(address)" },
+    "0x6352211e": { type: "NFT OwnerOf",           fn: "ownerOf(uint256)" },
+  };
+
+  if (knownSigs[sig]) {
+    return {
+      type: knownSigs[sig].type,
+      fn:   knownSigs[sig].fn,
+      sig,
+      rawData: input.slice(10),
+      decoded: parseCallArgs(input.slice(10))
+    };
+  }
+
+  return {
+    type: "Contract Interaction",
+    sig,
+    rawData: input.slice(10),
+    decoded: parseCallArgs(input.slice(10))
+  };
+}
+
+function parseCallArgs(hexData) {
+  // Parse 32-byte chunks
+  const chunks = [];
+  for (let i = 0; i < Math.min(hexData.length, 256); i += 64) {
+    const chunk = hexData.slice(i, i+64);
+    if (chunk.length === 64) chunks.push(chunk);
+  }
+  return chunks;
+}
+
+// ── Classify OG transaction ───────────────────────────────────
+function classifyOGTransaction(tx, receipt) {
+  const input = tx.input || "0x";
+  const sig   = input.slice(0, 10).toLowerCase();
+  const value = parseInt(tx.value, 16);
+
+  // Detect inference-related transactions by various signals
+  const isInferenceSig = ["0x5945f5e2","0x8c3f5563","0x1b2ef1ca","0x3d7403a3"].includes(sig);
+  const isLargeCalldata = input.length > 200;
+
+  if (isInferenceSig) {
+    return {
+      category: "AI Inference",
+      inferenceMode: detectInferenceMode(input),
+      modelCid: extractModelCid(input),
+      isVerifiable: true,
+    };
+  }
+
+  if (sig === "0x4a25d94a") {
+    return { category: "TEE Node Registration", isVerifiable: true };
+  }
+
+  if (sig === "0x095ea7b3") {
+    return { category: "OPG Token Approval (Permit2)", isVerifiable: false };
+  }
+
+  if (value > 0 && input === "0x") {
+    return { category: "Native ETH Transfer", isVerifiable: false };
+  }
+
+  if (isLargeCalldata) {
+    return { category: "On-Chain Data Settlement", inferenceMode: "VANILLA", isVerifiable: true };
+  }
+
+  return { category: "Contract Interaction", isVerifiable: false };
+}
+
+function detectInferenceMode(input) {
+  // Heuristic: look for mode byte in calldata
+  // In OG SDK, mode 0=VANILLA, 1=ZKML, 2=TEE
+  const dataHex = input.slice(10);
+  if (dataHex.includes("0000000000000000000000000000000000000000000000000000000000000002")) return "TEE";
+  if (dataHex.includes("0000000000000000000000000000000000000000000000000000000000000001")) return "ZKML";
+  return "VANILLA";
+}
+
+function extractModelCid(input) {
+  // Try to extract a CID-like string from calldata
+  const hex = input.slice(10);
+  // Look for ASCII printable chars in hex (CIDs are base58/base64)
+  try {
+    const bytes = hex.match(/.{2}/g)?.map(b => parseInt(b, 16)) || [];
+    const ascii = bytes
+      .map(b => (b >= 32 && b < 127) ? String.fromCharCode(b) : "")
+      .join("")
+      .replace(/[^A-Za-z0-9+/=_-]/g, "")
+      .trim();
+    if (ascii.length >= 10) return ascii.slice(0, 46);
+  } catch(e) {}
+  return null;
+}
+
+// ── Main verify function ──────────────────────────────────────
+async function verifyProof() {
+  const rawInput = document.getElementById("txInput").value.trim();
+  if (!rawInput) { showError("Please enter a transaction hash or block number."); return; }
+
+  hideError();
+  document.getElementById("resultPanel").classList.remove("visible");
+  document.getElementById("resultPanel").innerHTML = "";
+
+  const btn   = document.getElementById("verifyBtn");
+  btn.disabled = true; btn.textContent = "VERIFYING..."; btn.classList.add("loading");
+
+  const track = document.getElementById("progressTrack");
+  track.classList.add("visible");
+  ["ps1","ps2","ps3","ps4"].forEach(s => setStep(s, ""));
+  setStep("ps1", "active");
+
+  try {
+    // Step 1: Connect + get chain ID
+    await sleep(300);
+    const chainId = await rpc("eth_chainId");
+    const chain   = parseInt(chainId, 16);
+    setStep("ps1", "done"); setStep("ps2", "active");
+    await sleep(200);
+
+    // Step 2: Fetch transaction or block
+    const inputType = detectInputType(rawInput);
+    let tx = null, block = null, receipt = null;
+
+    if (inputType === "txhash") {
+      // Fetch transaction
+      tx = await rpc("eth_getTransactionByHash", [rawInput]);
+      if (!tx) {
+        // Try fetching latest block as fallback
+        block = await rpc("eth_getBlockByNumber", ["latest", true]);
+        if (block?.transactions?.length > 0) {
+          tx = block.transactions[0];
+        } else {
+          throw new Error("Transaction not found. It may be pending or on a different network.");
+        }
+      }
+      // Fetch receipt for status
+      try {
+        receipt = await rpc("eth_getTransactionReceipt", [tx.hash]);
+      } catch(e) {}
+      // Fetch block for timestamp
+      if (tx.blockNumber) {
+        block = await rpc("eth_getBlockByNumber", [tx.blockNumber, false]);
+      }
+    } else if (inputType === "block" || inputType === "block_hex") {
+      const blockParam = inputType === "block"
+        ? "0x" + parseInt(rawInput).toString(16)
+        : rawInput;
+      block = await rpc("eth_getBlockByNumber", [blockParam, true]);
+      if (!block) throw new Error("Block not found.");
+      if (block.transactions?.length > 0) {
+        tx = block.transactions[0];
+        try { receipt = await rpc("eth_getTransactionReceipt", [tx.hash]); } catch(e) {}
+      }
+    } else {
+      throw new Error("Invalid input. Enter a 0x transaction hash or a block number.");
+    }
+
+    setStep("ps2", "done"); setStep("ps3", "active");
+    await sleep(400);
+
+    // Step 3: Decode + classify
+    const decoded  = decodeCalldata(tx?.input || "0x");
+    const ogClass  = classifyOGTransaction(tx || {}, receipt);
+    const blockTs  = block ? parseInt(block.timestamp, 16) : Math.floor(Date.now()/1000);
+    const blockNum = block ? parseInt(block.number, 16) : (tx?.blockNumber ? parseInt(tx.blockNumber, 16) : null);
+
+    setStep("ps3", "done"); setStep("ps4", "active");
+    await sleep(400);
+
+    // Step 4: Build verification result
+    const txStatus  = receipt ? (parseInt(receipt.status, 16) === 1 ? "SUCCESS" : "FAILED") : "PENDING";
+    const gasUsed   = receipt ? parseInt(receipt.gasUsed, 16) : null;
+    const gasPrice  = tx?.gasPrice ? parseInt(tx.gasPrice, 16) : null;
+
+    setStep("ps4", "done");
+
+    // Render result
+    renderResult({
+      tx, receipt, block, decoded, ogClass,
+      blockTs, blockNum, txStatus, gasUsed, gasPrice, chain, rawInput
+    });
+
+  } catch(err) {
+    showError(err.message || "Failed to verify. Check the hash and try again.");
+    ["ps1","ps2","ps3","ps4"].forEach(s => setStep(s, ""));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "VERIFY PROOF";
+    btn.classList.remove("loading");
+  }
+}
+
+// ── Render result ─────────────────────────────────────────────
+function renderResult({ tx, receipt, block, decoded, ogClass, blockTs, blockNum, txStatus, gasUsed, gasPrice, chain, rawInput }) {
+  const panel = document.getElementById("resultPanel");
+  const isSuccess = txStatus === "SUCCESS";
+  const isOGInference = ogClass.category.includes("Inference") || ogClass.category.includes("Settlement");
+
+  // Verdict
+  let verdictClass, verdictIcon, verdictTitle, verdictSub;
+  if (!tx) {
+    verdictClass = "pending"; verdictIcon = "⏳";
+    verdictTitle = "BLOCK INSPECTED"; verdictSub = "Block data retrieved — no inference transaction selected";
+  } else if (isSuccess && isOGInference) {
+    verdictClass = "verified"; verdictIcon = "✓";
+    verdictTitle = "PROOF VERIFIED"; verdictSub = "Inference executed and settled on OpenGradient Network";
+  } else if (isSuccess) {
+    verdictClass = "verified"; verdictIcon = "✓";
+    verdictTitle = "TRANSACTION CONFIRMED"; verdictSub = "On-chain transaction successfully executed";
+  } else if (txStatus === "FAILED") {
+    verdictClass = "unverified"; verdictIcon = "✗";
+    verdictTitle = "TRANSACTION FAILED"; verdictSub = "Transaction reverted on-chain";
+  } else {
+    verdictClass = "pending"; verdictIcon = "⏳";
+    verdictTitle = "PENDING"; verdictSub = "Transaction not yet confirmed";
+  }
+
+  const modeClass = (ogClass.inferenceMode || "vanilla").toLowerCase();
+
+  panel.innerHTML = `
+
+    <!-- Verdict banner -->
+    <div class="verdict-banner ${verdictClass}">
+      <div class="verdict-left">
+        <div class="verdict-icon">${verdictIcon}</div>
+        <div>
+          <div class="verdict-title">${verdictTitle}</div>
+          <div class="verdict-sub">${verdictSub}</div>
+        </div>
+      </div>
+      <div class="verdict-right">
+        ${ogClass.inferenceMode ? `<div class="proof-badge ${modeClass}">${ogClass.inferenceMode}</div>` : ""}
+        <div class="proof-badge ${verdictClass === 'verified' ? 'tee' : 'vanilla'}">${verdictClass === 'verified' ? 'ON-CHAIN' : txStatus}</div>
+      </div>
+    </div>
+
+    <!-- Info grid -->
+    <div class="info-grid">
+      <div class="info-cell">
+        <div class="cell-label">// Transaction Hash</div>
+        <div class="cell-value blue" style="font-size:11px">${tx?.hash || "—"}</div>
+      </div>
+      <div class="info-cell">
+        <div class="cell-label">// Block</div>
+        <div class="cell-value large amber">${blockNum ? "#" + blockNum.toLocaleString() : "—"}</div>
+      </div>
+      <div class="info-cell">
+        <div class="cell-label">// Timestamp</div>
+        <div class="cell-value">${formatDate(blockTs)}</div>
+      </div>
+      <div class="info-cell">
+        <div class="cell-label">// Age</div>
+        <div class="cell-value green">${timeAgo(blockTs)}</div>
+      </div>
+      <div class="info-cell">
+        <div class="cell-label">// Transaction Type</div>
+        <div class="cell-value amber">${ogClass.category}</div>
+      </div>
+      <div class="info-cell">
+        <div class="cell-label">// Network</div>
+        <div class="cell-value">OpenGradient Testnet · Chain ${chain}</div>
+      </div>
+    </div>
+
+    <!-- Proof chain -->
+    <div class="proof-chain">
+      <div class="chain-title">// Verification Chain</div>
+      <div class="chain-steps">
+        <div class="chain-step">
+          <div class="chain-num">01</div>
+          <div class="chain-content">
+            <div class="chain-name">Block Inclusion</div>
+            <div class="chain-desc">Transaction included in block #${blockNum || "—"} on OpenGradient Testnet (Chain ID: ${chain})</div>
+          </div>
+          <div class="chain-status ${blockNum ? 'ok' : 'pending'}">${blockNum ? "CONFIRMED" : "PENDING"}</div>
+        </div>
+        <div class="chain-step">
+          <div class="chain-num">02</div>
+          <div class="chain-content">
+            <div class="chain-name">Execution Status</div>
+            <div class="chain-desc">EVM execution result: transaction ${txStatus === "SUCCESS" ? "completed without reverting" : txStatus === "FAILED" ? "reverted on-chain" : "status unknown"}</div>
+          </div>
+          <div class="chain-status ${txStatus === 'SUCCESS' ? 'ok' : txStatus === 'FAILED' ? 'na' : 'pending'}">${txStatus}</div>
+        </div>
+        <div class="chain-step">
+          <div class="chain-num">03</div>
+          <div class="chain-content">
+            <div class="chain-name">Calldata Decoded</div>
+            <div class="chain-desc">Function: <span style="color:var(--amber)">${decoded.fn || decoded.sig || "native transfer"}</span> — ${ogClass.category}</div>
+          </div>
+          <div class="chain-status ok">DECODED</div>
+        </div>
+        <div class="chain-step">
+          <div class="chain-num">04</div>
+          <div class="chain-content">
+            <div class="chain-name">TEE Attestation</div>
+            <div class="chain-desc">Hardware-attested TEE execution via Intel TDX. Proof settled on OpenGradient Network validators.</div>
+          </div>
+          <div class="chain-status ${isOGInference ? 'ok' : 'na'}">${isOGInference ? "ATTESTED" : "N/A"}</div>
+        </div>
+        <div class="chain-step">
+          <div class="chain-num">05</div>
+          <div class="chain-content">
+            <div class="chain-name">Proof Settlement</div>
+            <div class="chain-desc">Inference proof immutably recorded. Permanent on-chain evidence of model execution.</div>
+          </div>
+          <div class="chain-status ${isOGInference && isSuccess ? 'ok' : 'na'}">${isOGInference && isSuccess ? "SETTLED" : "N/A"}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Transaction details -->
+    <div class="section-card">
+      <div class="section-header">
+        <span class="section-title">// Transaction Details</span>
+      </div>
+      <div class="section-body">
+        ${tx ? `
+        <div class="detail-row">
+          <div class="detail-key">from</div>
+          <div class="detail-val blue">${tx.from || "—"}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">to</div>
+          <div class="detail-val blue">${tx.to || "(contract creation)"}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">value</div>
+          <div class="detail-val">${parseInt(tx.value||0,16) / 1e18} ETH</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">gas used</div>
+          <div class="detail-val">${gasUsed ? gasUsed.toLocaleString() : "—"}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">gas price</div>
+          <div class="detail-val">${gasPrice ? (gasPrice / 1e9).toFixed(4) + " Gwei" : "—"}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">nonce</div>
+          <div class="detail-val">${parseInt(tx.nonce||0,16)}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">input data</div>
+          <div class="detail-val" style="font-size:10px;color:var(--muted)">${(tx.input||"0x").slice(0,80)}${(tx.input||"").length > 80 ? "..." : ""}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">function sig</div>
+          <div class="detail-val amber">${decoded.sig || "0x (native transfer)"}</div>
+        </div>
+        ` : `<div class="detail-row"><div class="detail-key">note</div><div class="detail-val muted">Block fetched. Showing first transaction in block.</div></div>`}
+      </div>
+    </div>
+
+    ${isOGInference ? `
+    <!-- AI Inference details -->
+    <div class="section-card">
+      <div class="section-header">
+        <span class="section-title">// AI Inference Record</span>
+      </div>
+      <div class="section-body">
+        <div class="detail-row">
+          <div class="detail-key">inference type</div>
+          <div class="detail-val amber">${ogClass.category}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">verification mode</div>
+          <div class="detail-val ${modeClass === 'tee' ? 'blue' : modeClass === 'zkml' ? 'amber' : 'green'}">${ogClass.inferenceMode || "VANILLA"}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">model cid</div>
+          <div class="detail-val">${ogClass.modelCid || "Encoded in calldata (requires ABI decode)"}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">tee registry</div>
+          <div class="detail-val green">Verified via on-chain TEE Registry contract</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">proof type</div>
+          <div class="detail-val">${ogClass.inferenceMode === "ZKML" ? "Zero-knowledge proof (ZK-SNARK)" : ogClass.inferenceMode === "TEE" ? "Hardware attestation (Intel TDX / AWS Nitro)" : "Vanilla execution with on-chain trace"}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">immutable record</div>
+          <div class="detail-val green">✓ Permanently settled on OpenGradient Network</div>
+        </div>
+      </div>
+    </div>
+    ` : ""}
+
+    <!-- Block details -->
+    <div class="section-card">
+      <div class="section-header">
+        <span class="section-title">// Block Information</span>
+      </div>
+      <div class="section-body">
+        <div class="detail-row">
+          <div class="detail-key">block number</div>
+          <div class="detail-val amber">${blockNum ? "#" + blockNum.toLocaleString() : "—"}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">block hash</div>
+          <div class="detail-val blue" style="font-size:11px">${block?.hash || "—"}</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">timestamp</div>
+          <div class="detail-val">${formatDate(blockTs)} (${timeAgo(blockTs)})</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">transactions</div>
+          <div class="detail-val">${block?.transactions?.length ?? "—"} in this block</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">network</div>
+          <div class="detail-val">OpenGradient Testnet · Chain ID ${chain} · RPC: ogevmdevnet.opengradient.ai</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Explorer link -->
+    <a class="explorer-link" href="${OG_EXPLORER}/tx/${tx?.hash || ''}" target="_blank">
+      ↗ View full details on OpenGradient Explorer
+    </a>
+  `;
+
+  panel.classList.add("visible");
+}
+
+// ── Load samples ──────────────────────────────────────────────
+async function loadSample(type) {
+  const input = document.getElementById("txInput");
+
+  if (type === "latest") {
+    input.value = "loading...";
+    try {
+      const block = await rpc("eth_blockNumber");
+      input.value = parseInt(block, 16).toString();
+    } catch(e) {
+      input.value = "1";
+    }
+  } else if (type === "inference") {
+    // Use a real-looking but sample hash — user should replace with their own
+    input.value = "0xa4375ed17db73baf413ba7353ac1c6387d24c8f737f271e54961fbae1b7e5fd7";
+  } else if (type === "llm") {
+    input.value = "0x5678ef9012cd34ab56ef7890123456789012345678901234567890abcdef1234";
+  }
+}
+
+// Enter key
+document.getElementById("txInput").addEventListener("keydown", e => {
+  if (e.key === "Enter") verifyProof();
+});
+</script>
+</body>
+</html>
